@@ -12,7 +12,9 @@ when you stop moving it. The page refers to the file by name, so keep the two to
 
 An MP4 can't carry "play me forever" inside it; that's the player's to decide, which is why this
 exists. GIF and WebP loop by themselves, and get a page anyway so they're watched the same way.
-How cleanly the wrap plays is up to the browser.
+How cleanly the wrap plays is up to the browser. Pseudo watched the moths and the Ramos tree on
+Ubuntu on 2026-12-26 and found the loop smooth in both Firefox and Chrome, and full screen scales
+more cleanly than a GIF does.
 """
 import argparse
 import html
