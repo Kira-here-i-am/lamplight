@@ -41,6 +41,26 @@ def bloom(buf, threshold=0.34, strength=0.85, small=3, large=6):
     return buf + strength * glow
 
 
-def to_srgb8(buf):
-    """Float buffer -> uint8 image array (values are taken as already display-encoded)."""
-    return (np.clip(buf, 0, 1) * 255 + 0.5).astype(np.uint8)
+_DITHER = {}
+
+
+def _dither_field(shape):
+    """A fixed triangular-distributed field in [-1, 1] levels, the same every frame for a given shape."""
+    if shape not in _DITHER:
+        rng = np.random.default_rng(20251205)
+        _DITHER[shape] = (rng.random(shape, np.float32) + rng.random(shape, np.float32) - 1.0)
+    return _DITHER[shape]
+
+
+def to_srgb8(buf, dither=0.0):
+    """Float buffer -> uint8 image array (values are taken as already display-encoded).
+
+    dither: add that many 8-bit levels of fixed noise before rounding (1.0 is the usual amount), so a
+    smooth dark gradient doesn't break into bands where it crosses from one level to the next. The noise
+    is the same pattern on every frame, so a loop gets no crawling grain and an encoder has nothing new
+    to spend bits on.
+    """
+    v = np.clip(buf, 0, 1) * 255 + 0.5
+    if dither:
+        v = v + dither * _dither_field(v.shape)
+    return np.clip(v, 0, 255).astype(np.uint8)

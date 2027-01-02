@@ -11,6 +11,7 @@ and optionally:
     START       where the rendered loop begins (default 0). A seamless loop can start anywhere,
                 so choose the instant that works best as a still: some mail clients and previews
                 show only the first frame.
+    DITHER      8-bit levels of fixed noise added before rounding (default 0; 1.0 for dark gradients)
     NAME        prefix for output files (default: the file's name)
     key_colors()  uint8 (N, 3) colours the GIF palette must keep exactly (see palette.ramps)
 
@@ -45,3 +46,8 @@ def name_of(mod):
 
 def start_of(mod):
     return float(getattr(mod, 'START', 0.0))
+
+
+def dither_of(mod):
+    """A scene may ask for dithering on the way to 8 bits (DITHER = 1.0), as dark gradients want."""
+    return float(getattr(mod, 'DITHER', 0.0))

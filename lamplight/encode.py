@@ -48,7 +48,7 @@ def _render(i):
     else:
         n = round(mod.T * _worker['fps'])
         t = (scene.start_of(mod) + i * mod.T / n) % mod.T
-    Image.fromarray(to_srgb8(obj.frame(t))).save(os.path.join(_worker['dir'], f'{i:04d}.png'), compress_level=1)
+    Image.fromarray(to_srgb8(obj.frame(t), scene.dither_of(mod))).save(os.path.join(_worker['dir'], f'{i:04d}.png'), compress_level=1)
     return i
 
 

@@ -50,7 +50,7 @@ def sheet(path, t0, t1, n, cols, scale=0.25, name=None):
     d = ImageDraw.Draw(im_out)
     f = _label_font()
     for i, t in enumerate(ts):
-        im = Image.fromarray(to_srgb8(obj.frame(t))).resize((w, h), Image.LANCZOS)
+        im = Image.fromarray(to_srgb8(obj.frame(t), scene.dither_of(mod))).resize((w, h), Image.LANCZOS)
         x, y = 6 + (i % cols) * (w + 6), 6 + (i // cols) * (h + 22)
         im_out.paste(im, (x, y + 16))
         d.text((x, y), f't={t:6.2f}s', fill=(200, 200, 200), font=f)
@@ -65,7 +65,7 @@ def strip(path, t0, n, fps=15, crop=None, cols=3, name=None):
     tiles = []
     for k in range(n):
         t = t0 + k / fps
-        im = Image.fromarray(to_srgb8(obj.frame(t)))
+        im = Image.fromarray(to_srgb8(obj.frame(t), scene.dither_of(mod)))
         if crop:
             im = im.crop(tuple(crop))
         ImageDraw.Draw(im).text((6, 4), f'{t:.3f}', fill=(255, 120, 120), font=f)
@@ -84,13 +84,13 @@ def stills(path, ts):
     mod, obj, out = _setup(path)
     for t in ts:
         p = os.path.join(out, f'still_{t:05.2f}.png')
-        Image.fromarray(to_srgb8(obj.frame(t))).save(p)
+        Image.fromarray(to_srgb8(obj.frame(t), scene.dither_of(mod))).save(p)
         print(p)
 
 
 def look(path, t, crops, zoom=1.0, overview=0.25, against=None, name=None):
     mod, obj, out = _setup(path)
-    im = Image.fromarray(to_srgb8(obj.frame(t)))
+    im = Image.fromarray(to_srgb8(obj.frame(t), scene.dither_of(mod)))
     old = Image.open(against).convert('RGB') if against else None
     if old is not None and old.size != im.size:
         old = old.resize(im.size, Image.LANCZOS)

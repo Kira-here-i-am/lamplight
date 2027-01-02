@@ -140,3 +140,18 @@ def test_sheet_look_writes_overview_and_crops(tmp_path):
     assert outs == ['look_00.00_crop1.png', 'look_00.00_crop2.png', 'look_00.00_overview.png']
     crop = Image.open(tmp_path / 'out' / 'look_00.00_crop1.png')
     assert crop.size == (6 + 2 * (60 + 6), 40 + 28)         # two tiles, zoomed 2x, with labels
+
+
+def test_dither_dissolves_bands_and_holds_still():
+    from lamplight.post import to_srgb8
+    H, W = 64, 512
+    ramp = np.broadcast_to(np.linspace(0.03, 0.06, W, dtype=np.float32)[None, :, None], (H, W, 3)).copy()
+    plain, dith = to_srgb8(ramp), to_srgb8(ramp, 1.0)
+    assert np.array_equal(plain, to_srgb8(ramp, 0.0))                  # off by default
+    assert np.array_equal(dith, to_srgb8(ramp, 1.0))                   # the same pattern every frame
+    want = ramp[0, :, 0] * 255
+    err_plain = np.abs(plain[..., 0].mean(0) - want).max()
+    err_dith = np.abs(dith[..., 0].mean(0) - want).max()
+    assert err_plain > 0.4                                             # bands: up to half a level off
+    assert err_dith < 0.25                                             # averaged, the ramp comes back
+    assert len(np.unique(plain[..., 0].mean(0))) < 10                  # eight or nine flat steps
