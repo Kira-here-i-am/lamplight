@@ -1,0 +1,100 @@
+"""Tests for the area tools: shapes, noise, light, and drawing into single-precision frames.
+
+    .venv/bin/python -m pytest tests
+"""
+import numpy as np
+import pytest
+
+from lamplight import Batch, Noise, bloom, cone, fill, mask
+
+
+# shapes ----------------------------------------------------------------------------------------
+
+def test_rect_coverage_is_its_area():
+    # a rectangle at fractional position: total coverage equals its area, edges are fractional
+    xs = np.array([10.3, 30.8, 30.8, 10.3]); ys = np.array([5.25, 5.25, 17.75, 17.75])
+    cov, y0, x0 = mask(xs, ys, 40, 40, ss=8)
+    assert cov.sum() == pytest.approx(20.5 * 12.5, rel=1e-3)
+    assert cov.max() == pytest.approx(1.0)
+    assert 0.0 < cov[5 - y0, 10 - x0] < 1.0          # corner pixel partly covered
+
+
+def test_triangle_and_concave_areas():
+    tri = (np.array([2.0, 22.0, 2.0]), np.array([2.0, 2.0, 18.0]))
+    cov, _, _ = mask(*tri, 30, 30, ss=16)
+    assert cov.sum() == pytest.approx(0.5 * 20 * 16, rel=5e-3)
+    # an L shape: a 20x20 square with a 10x10 bite out of a corner
+    L = (np.array([0.0, 20, 20, 10, 10, 0]), np.array([0.0, 0, 10, 10, 20, 20]))
+    cov, _, _ = mask(*L, 30, 30, ss=8)
+    assert cov.sum() == pytest.approx(300.0, rel=1e-3)
+
+
+def test_polygon_outside_frame():
+    cov, _, _ = mask(np.array([-50.0, -40, -40]), np.array([0.0, 0, 10]), 20, 20)
+    assert cov is None
+
+
+def test_clipped_polygon_counts_only_inside():
+    cov, y0, x0 = mask(np.array([-10.0, 10, 10, -10]), np.array([0.0, 0, 10, 10]), 20, 20, ss=8)
+    assert (y0, x0) == (0, 0)
+    assert cov.sum() == pytest.approx(100.0, rel=1e-3)
+
+
+def test_fill_with_colour_function_and_opacity():
+    buf = np.zeros((20, 20, 3))
+    xs = np.array([0.0, 20, 20, 0]); ys = np.array([0.0, 0, 20, 20])
+    fill(buf, xs, ys, lambda X, Y: np.stack([X / 20, Y / 20, np.zeros_like(X)], -1), a=0.5)
+    assert buf[0, 19, 0] == pytest.approx(0.5 * 19.5 / 20, rel=1e-5)   # red follows x
+    assert buf[19, 0, 1] == pytest.approx(0.5 * 19.5 / 20, rel=1e-5)   # green follows y
+    fill(buf, xs, ys, (1.0, 1.0, 1.0), a=1.0)
+    assert np.allclose(buf, 1.0)
+
+
+# noise -----------------------------------------------------------------------------------------
+
+def test_noise_is_seeded_bounded_and_smooth():
+    x, y = np.meshgrid(np.linspace(0, 8, 200), np.linspace(0, 8, 200))
+    a = Noise(3).fbm(x, y, octaves=4)
+    assert np.array_equal(a, Noise(3).fbm(x, y, octaves=4))
+    assert not np.allclose(a, Noise(4).fbm(x, y, octaves=4))
+    assert np.abs(a).max() < 1.2 and a.std() > 0.05
+    assert np.abs(np.diff(a, axis=1)).max() < 0.25       # neighbours 0.04 apart stay close
+
+
+def test_noise_loop_closes_and_keeps_contrast():
+    n = Noise(5)
+    x, y = np.meshgrid(np.linspace(0, 6, 120), np.linspace(0, 6, 120))
+    T = 8.0
+    assert np.allclose(n.loop(x, y, 0.0, T), n.loop(x, y, T, T))
+    near = n.loop(x, y, T - 1e-3, T)
+    assert np.abs(near - n.loop(x, y, 0.0, T)).max() < 0.02      # no jump at the seam
+    s0 = n.loop(x, y, 0.0, T).std(); smid = n.loop(x, y, T / 2, T).std()
+    assert smid == pytest.approx(s0, rel=0.35)                    # not flat halfway through
+
+
+# light -----------------------------------------------------------------------------------------
+
+def test_cone_is_symmetric_additive_and_one_sided():
+    buf = np.full((80, 160, 3), 0.1)
+    cone(buf, 20, 40, 0.0, 120, 3, 15, (1, 1, 1), 0.8)
+    assert buf.min() >= 0.1 - 1e-12                                # adds, never darkens
+    assert np.allclose(buf[40 - 10], buf[40 + 9])                  # mirror across the axis (rows 30, 49)
+    assert np.allclose(buf[:, :19], 0.1)                           # nothing behind the source
+    assert buf[40, 60, 0] > buf[20, 60, 0] > 0.1                   # brightest on the axis
+    assert buf[40, 40, 0] > buf[40, 130, 0]                        # fades along its length
+
+
+# single precision ------------------------------------------------------------------------------
+
+def test_float32_frames_draw_and_bloom():
+    buf = np.zeros((60, 60, 3), dtype=np.float32)
+    ref = np.zeros((60, 60, 3))
+    for b in (buf, ref):
+        B = Batch()
+        B.box(30, 30, 10, 6, 0.3, 2, (1.0, 0.8, 0.5), 1.0, glow_w=4, glow_a=0.3)
+        B.draw(b)
+    assert np.abs(buf - ref).max() < 1e-5                     # same marks, either precision
+    fill(buf, np.array([0.0, 20, 20]), np.array([0.0, 0, 20]), (0.2, 0.3, 0.4))
+    cone(buf, 5, 50, -0.2, 50, 2, 8, (0.5, 0.5, 0.6), 0.5)
+    out = bloom(buf)
+    assert buf.dtype == np.float32 and out.dtype == np.float32

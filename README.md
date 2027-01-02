@@ -22,6 +22,8 @@ def make():           # returns an object with frame(t) -> float RGB (H, W, 3) i
 
 Every frame is a **pure function of t**, with seeded randomness only. That one rule buys a lot. Frames render in any order and in parallel. Any instant can be re-rendered to look at. The loop is seamless by construction if everything returns to its t = 0 state by T. And since a seamless loop can start anywhere, `START` chooses which instant is the first frame, which is the only frame some mail clients and previews ever show.
 
+A frame may be float32 (`np.empty((H, W, 3), np.float32)`) and stays float32 through every tool, bloom included, which halves a big frame's memory. At 3072 x 1920 a float64 frame and its bloom peaked at 1.3 GB in one process.
+
 ## The tools
 
 - `lamplight.raster.Batch`: an anti-aliased rasterizer (numba) for oriented rounded boxes and capsules, with an optional additive halo. Queue primitives in painter's order with `box()` and `seg()` (vectorised: pass arrays), then `draw(buf)`.
@@ -33,6 +35,9 @@ Every frame is a **pure function of t**, with seeded randomness only. That one r
   - `Type`: text onto a float buffer.
 - `lamplight.ease`: `smooth`, `ease`, `ramp(t, a, b)` (the workhorse of a timeline), `mix`, and `level(dark, dim, full, l)` for things with three states of light (unlit, lamp low, lit), where "low" is its own colour and not a fade of "lit".
 - `lamplight.palette`: GIF palettes that keep what matters (see below).
+- `lamplight.shape`: areas, where `raster` draws marks. `fill(buf, xs, ys, color, a)` composites a filled, anti-aliased polygon: land, water, a cliff face, a band of sky. The colour can be a flat RGB, an array, or a function `f(X, Y)` of pixel-centre coordinates over the shape's bounding box, which is how an area gets a gradient, haze by distance, or a texture. Coverage is exact along each sub-row and supersampled down the rows, so the cost grows with the shape's height and edge count, not its area. `mask(xs, ys, H, W)` gives the coverage alone; `add(buf, cov, y0, x0, color, a)` adds light through it (a lit rim, a glow inside a shape). Even-odd filling.
+- `lamplight.noise`: `Noise(seed)` is smooth gradient noise in three dimensions, roughly in [-1, 1]. `fbm(x, y, z, octaves)` layers it, each octave finer and fainter; `loop(x, y, t, T, speed)` moves with t and is exactly itself again at t = T, with its contrast kept even across the loop (a plain crossfade of two fields goes flat in the middle). Per point in numba, so a full-size frame's worth needs no big temporaries. Texture for grass, swell, haze and cloud.
+- `lamplight.light`: `cone(buf, x0, y0, angle, length, w0, w1, rgb, a)` is a beam as a field of light: narrow at its source, widening to `w1`, a gaussian across and a fade along, with a soft start at the apex and (`spread`) the dimming of light shared over a wider cross-section. It adds, so it lights the haze it passes through and never darkens what's under it. It replaces faking a beam with stacked soft boxes, whose joins show.
 - `python -m lamplight.encode SCENE.py frames|mp4|gif|webp`: renders once at the master fps, then encodes. GIF and WebP frame durations are quantised to their formats' units and still sum to exactly T. GIF counts centiseconds, so 15 fps must be 70/60/70 ms, not 67 ms silently stored as 60, which runs the loop 10% fast. MP4s use periodic intra refresh instead of keyframes: with a keyframe every 250 frames, fine moving texture (grass, water) stepped at each keyframe, a pop every eight seconds that isn't in the rendered frames at all. One pop stays at a loop's wrap, because the first frame has to be a keyframe.
 - `python -m lamplight.encode SCENE.py clip --from T0 --to T1 [--hold 1.0]`: a one-shot video of a span of the scene, for places where video doesn't loop. A loop's seam is invisible only while it loops. Played once, the cut starts mid-thought and ends mid-motion, so a clip runs straight through [T0, T1) and comes to rest on its last frame.
 - `python -m lamplight.sheet SCENE.py sheet|strip|still`: ways to look at a loop without playing it.
@@ -51,6 +56,10 @@ python -m venv .venv
 .venv/Scripts/python -m lamplight.encode examples/lanterns.py gif --width 480
 .venv/Scripts/python -m lamplight.play examples/out/lanterns_480.gif
 ```
+
+## Tests
+
+`pip install -e .[test]`, then `python -m pytest tests`. They check that a shape's coverage is its area (rectangles at fractional positions, a triangle, an L, clipping), that noise is seeded, bounded, smooth, and closes its loop without going flat, that a cone is symmetric, additive and one-sided, and that a float32 frame draws the same marks and stays float32.
 
 ## The method
 

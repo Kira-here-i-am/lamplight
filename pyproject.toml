@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 gpu = ["wgpu==0.32.0"]   # lamplight.gpu; the version pinned is the one measured on an RTX 3080 over Vulkan
+test = ["pytest"]          # python -m pytest tests
 
 [tool.setuptools]
 packages = ["lamplight"]

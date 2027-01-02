@@ -21,7 +21,7 @@ def blur(img, r):
             a = np.take(cs, hi, axis=ax) - np.take(cs, lo, axis=ax)
             shape = [1] * out.ndim
             shape[ax] = n
-            out = a / (hi - lo).reshape(shape)
+            out = a / (hi - lo).reshape(shape).astype(a.dtype)      # keep the image's precision
     return out
 
 
