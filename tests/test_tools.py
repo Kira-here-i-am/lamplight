@@ -98,3 +98,25 @@ def test_float32_frames_draw_and_bloom():
     cone(buf, 5, 50, -0.2, 50, 2, 8, (0.5, 0.5, 0.6), 0.5)
     out = bloom(buf)
     assert buf.dtype == np.float32 and out.dtype == np.float32
+
+
+def test_shape_paints_like_fill_and_caches():
+    from lamplight import Shape
+    xs = np.array([3.2, 27.9, 20.0, 5.0]); ys = np.array([2.5, 6.0, 25.5, 21.0])
+    col = lambda X, Y: np.stack([X / 30, Y / 30, 0.5 + 0 * X], -1)
+    a = np.zeros((30, 30, 3), np.float32); b = np.zeros((30, 30, 3), np.float32)
+    fill(a, xs, ys, col, a=0.7)
+    sh = Shape(xs, ys, col, 30, 30)
+    sh.paint(b, a=0.7)
+    assert np.abs(a - b).max() < 1e-6
+    sh.paint(b, a=0.7)                                   # painting twice composites twice
+    assert not np.allclose(a, b)
+
+
+def test_shape_paints_with_an_opacity_array():
+    from lamplight import Shape
+    sh = Shape(np.array([0.0, 20, 20, 0]), np.array([0.0, 0, 10, 10]), (1.0, 1.0, 1.0), 10, 20)
+    buf = np.zeros((10, 20, 3), np.float32)
+    ramp = np.linspace(0, 1, 20, dtype=np.float32)[None, :, None]      # fade in from the left
+    sh.paint(buf, ramp)
+    assert buf[5, 0, 0] == pytest.approx(0.0) and buf[5, 19, 0] == pytest.approx(1.0)

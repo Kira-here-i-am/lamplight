@@ -124,3 +124,45 @@ def add(buf, cov, y0, x0, color, a=1.0):
     else:
         col = np.asarray(color, dtype=buf.dtype)
     buf[y0:y0 + h, x0:x0 + w] += col * (cov * np.asarray(a, dtype=np.float32))[..., None]
+
+
+class Shape:
+    """A shape that doesn't change from frame to frame, with its coverage and colour computed once.
+
+    Land, sea, a cliff: build it in a scene's __init__ and `paint` it each frame for the cost of one
+    multiply-add over its bounding box. color is as in `fill`; a colour function is evaluated once,
+    so put anything static (gradients, haze, a noise texture) in it and keep what moves elsewhere.
+
+        self.land = Shape(xs, ys, land_colour, H, W)
+        ...
+        self.land.paint(buf)
+    """
+
+    def __init__(self, xs, ys, color, H, W, ss=5, dtype=np.float32):
+        self.cov, self.y0, self.x0 = mask(xs, ys, H, W, ss)
+        if self.cov is None:
+            return
+        h, w = self.cov.shape
+        if callable(color):
+            X, Y = coords(self.y0, self.x0, h, w)
+            col = np.asarray(color(X, Y), dtype=dtype)
+        else:
+            col = np.asarray(color, dtype=dtype)
+        self.col = np.broadcast_to(col, (h, w, 3)).astype(dtype)
+        self.al = self.cov[..., None].astype(dtype)
+
+    def paint(self, buf, a=1.0):
+        if self.cov is None:
+            return
+        h, w = self.cov.shape
+        al = self.al if (np.isscalar(a) and a == 1.0) else self.al * np.asarray(a, dtype=self.al.dtype)
+        region = buf[self.y0:self.y0 + h, self.x0:self.x0 + w]
+        region *= 1 - al
+        region += self.col * al
+
+    def light(self, buf, color, a=1.0):
+        """Add light through this shape's coverage (color an RGB or an (h, w, 3) array)."""
+        if self.cov is None:
+            return
+        h, w = self.cov.shape
+        buf[self.y0:self.y0 + h, self.x0:self.x0 + w] += np.asarray(color, dtype=buf.dtype) * (self.al * a)

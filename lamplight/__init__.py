@@ -4,7 +4,7 @@ from .raster import Batch
 from .ease import smooth, ease, ramp, mix, level
 from .post import blur, bloom, to_srgb8
 from .marks import cursive, polyline, soft_box, Type
-from .shape import fill, mask, add
+from .shape import fill, mask, add, Shape
 from .noise import Noise
 from .light import cone
 
