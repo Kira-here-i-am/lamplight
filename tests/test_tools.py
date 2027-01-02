@@ -155,3 +155,12 @@ def test_dither_dissolves_bands_and_holds_still():
     assert err_plain > 0.4                                             # bands: up to half a level off
     assert err_dith < 0.25                                             # averaged, the ramp comes back
     assert len(np.unique(plain[..., 0].mean(0))) < 10                  # eight or nine flat steps
+
+
+def test_scene_encode_options_override_defaults():
+    import types
+    from lamplight.encode import x264_options, X264
+    plain = x264_options(types.SimpleNamespace(), 18)
+    assert plain == dict(X264, crf='18')
+    mine = x264_options(types.SimpleNamespace(ENCODE={'tune': 'film', 'crf': 14}), 18)
+    assert mine['tune'] == 'film' and mine['crf'] == '14' and mine['preset'] == X264['preset']

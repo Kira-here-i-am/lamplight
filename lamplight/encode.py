@@ -139,6 +139,16 @@ def _out(path, suffix):
     return os.path.join(d, scene.name_of(mod) + suffix)
 
 
+def x264_options(mod, crf):
+    """The encoder's options: X264, then the scene's ENCODE on top (it may set crf too). A scene that
+    wants its grain kept, like a dithered night sky, asks for tune 'film' or 'grain': 'animation'
+    smooths flat areas together, which is right for flat colour and wipes out a dither."""
+    o = dict(X264, crf=str(crf))
+    for k, v in getattr(mod, 'ENCODE', {}).items():
+        o[k] = str(v)
+    return o
+
+
 def mp4(path, fps=30, crf=18, master_fps=30):
     import av
     files = frames_at(path, fps, master_fps)
@@ -148,7 +158,7 @@ def mp4(path, fps=30, crf=18, master_fps=30):
         im0 = Image.open(files[0])
         st.width, st.height = im0.size
         st.pix_fmt = 'yuv420p'
-        st.options = dict(X264, crf=str(crf))
+        st.options = x264_options(scene.load(path), crf)
         for f in files:
             for p in st.encode(av.VideoFrame.from_image(Image.open(f).convert('RGB'))):
                 c.mux(p)

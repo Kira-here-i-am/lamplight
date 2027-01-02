@@ -12,6 +12,7 @@ and optionally:
                 so choose the instant that works best as a still: some mail clients and previews
                 show only the first frame.
     DITHER      8-bit levels of fixed noise added before rounding (default 0; 1.0 for dark gradients)
+    ENCODE      x264 options over the defaults, e.g. {'tune': 'film', 'crf': 14} to keep a dither's grain
     NAME        prefix for output files (default: the file's name)
     key_colors()  uint8 (N, 3) colours the GIF palette must keep exactly (see palette.ramps)
 
