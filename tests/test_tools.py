@@ -120,3 +120,23 @@ def test_shape_paints_with_an_opacity_array():
     ramp = np.linspace(0, 1, 20, dtype=np.float32)[None, :, None]      # fade in from the left
     sh.paint(buf, ramp)
     assert buf[5, 0, 0] == pytest.approx(0.0) and buf[5, 19, 0] == pytest.approx(1.0)
+
+
+def test_sheet_look_writes_overview_and_crops(tmp_path):
+    from lamplight import sheet
+    scene = tmp_path / 'tiny.py'
+    scene.write_text(
+        "import numpy as np\n"
+        "W, H = 64, 40\nT = 1.0\n"
+        "class S:\n"
+        "    def frame(self, t):\n"
+        "        b = np.zeros((H, W, 3), np.float32); b[10:20, 10:30] = 0.8; return b\n"
+        "def make():\n    return S()\n")
+    old = tmp_path / 'old.png'
+    from PIL import Image
+    Image.new('RGB', (64, 40), (20, 20, 20)).save(old)
+    sheet.look(str(scene), 0.0, [(5, 5, 35, 25), (40, 0, 64, 40)], zoom=2, against=str(old))
+    outs = sorted(p.name for p in (tmp_path / 'out').iterdir())
+    assert outs == ['look_00.00_crop1.png', 'look_00.00_crop2.png', 'look_00.00_overview.png']
+    crop = Image.open(tmp_path / 'out' / 'look_00.00_crop1.png')
+    assert crop.size == (6 + 2 * (60 + 6), 40 + 28)         # two tiles, zoomed 2x, with labels

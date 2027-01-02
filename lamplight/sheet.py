@@ -7,6 +7,13 @@
         step that exists only between frames; a strip of neighbours can.
     python -m lamplight.sheet SCENE.py still T [T ...]
         Full-size stills.
+    python -m lamplight.sheet SCENE.py look T --crop X0 Y0 X1 Y1 [--crop ...] [--zoom 1] [--overview 0.25]
+                                              [--against OLD.png]
+        One render, looked at closely: an overview with each region boxed and numbered, and each
+        region at actual pixels (--zoom 2 or more shows the pixels themselves, unsmoothed). With
+        --against, each region sits beside the same region of an earlier render, labelled, so two
+        versions can be compared where it matters. A big frame (a 3072 x 1920 wallpaper) can't be
+        judged from a thumbnail, and its faults live in regions.
 
 Output goes to out/ beside the scene file. Open the images and look: judging by eye is the method.
 """
@@ -81,6 +88,37 @@ def stills(path, ts):
         print(p)
 
 
+def look(path, t, crops, zoom=1.0, overview=0.25, against=None, name=None):
+    mod, obj, out = _setup(path)
+    im = Image.fromarray(to_srgb8(obj.frame(t)))
+    old = Image.open(against).convert('RGB') if against else None
+    if old is not None and old.size != im.size:
+        old = old.resize(im.size, Image.LANCZOS)
+    f = _label_font()
+    stem = name or f'look_{t:05.2f}'
+    ov = im.resize((int(im.width * overview), int(im.height * overview)), Image.LANCZOS)
+    d = ImageDraw.Draw(ov)
+    for i, (x0, y0, x1, y1) in enumerate(crops, 1):
+        b = [int(v * overview) for v in (x0, y0, x1, y1)]
+        d.rectangle(b, outline=(255, 120, 120))
+        d.text((b[0] + 3, b[1] + 2), str(i), fill=(255, 120, 120), font=f)
+    p = os.path.join(out, f'{stem}_overview.png'); ov.save(p); print(p)
+    resample = Image.NEAREST if zoom >= 2 else Image.LANCZOS
+    for i, box in enumerate(crops, 1):
+        tiles = [('now', im.crop(tuple(box)))]
+        if old is not None:
+            tiles.append(('before', old.crop(tuple(box))))
+        w, h = tiles[0][1].size
+        w, h = int(w * zoom), int(h * zoom)
+        sheet_im = Image.new('RGB', (len(tiles) * (w + 6) + 6, h + 28), (30, 30, 34))
+        dd = ImageDraw.Draw(sheet_im)
+        for k, (label, tile) in enumerate(tiles):
+            x = 6 + k * (w + 6)
+            sheet_im.paste(tile.resize((w, h), resample), (x, 22))
+            dd.text((x, 4), f'{i}  {label}  {box}', fill=(200, 200, 200), font=f)
+        p = os.path.join(out, f'{stem}_crop{i}.png'); sheet_im.save(p); print(p)
+
+
 def main():
     ap = argparse.ArgumentParser(prog='python -m lamplight.sheet')
     ap.add_argument('scene')
@@ -95,11 +133,18 @@ def main():
     s.add_argument('--cols', type=int, default=3); s.add_argument('--name')
     s = sub.add_parser('still')
     s.add_argument('t', type=float, nargs='+')
+    s = sub.add_parser('look')
+    s.add_argument('t', type=float)
+    s.add_argument('--crop', type=int, nargs=4, action='append', required=True)
+    s.add_argument('--zoom', type=float, default=1.0); s.add_argument('--overview', type=float, default=0.25)
+    s.add_argument('--against'); s.add_argument('--name')
     a = ap.parse_args()
     if a.what == 'sheet':
         sheet(a.scene, a.t0, a.t1, a.n, a.cols, a.scale, a.name)
     elif a.what == 'strip':
         strip(a.scene, a.t0, a.n, a.fps, a.crop, a.cols, a.name)
+    elif a.what == 'look':
+        look(a.scene, a.t, a.crop, a.zoom, a.overview, a.against, a.name)
     else:
         stills(a.scene, a.t)
 
