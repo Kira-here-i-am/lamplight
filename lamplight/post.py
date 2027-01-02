@@ -41,6 +41,13 @@ def bloom(buf, threshold=0.34, strength=0.85, small=3, large=6):
     return buf + strength * glow
 
 
+def lift(buf, k):
+    """Lift the darks, leave the lights: x -> x (1 + k) / (x + k). 0 stays 0 and 1 stays 1; darks are
+    multiplied by about (1 + k) / k. For a version of a night piece that human eyes can read on a screen,
+    which is a different thing from how dark the night really is. Smaller k lifts more."""
+    return buf * ((1 + k) / (buf + k))
+
+
 _DITHER = {}
 
 

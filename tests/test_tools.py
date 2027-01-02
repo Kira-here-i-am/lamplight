@@ -164,3 +164,14 @@ def test_scene_encode_options_override_defaults():
     assert plain == dict(X264, crf='18')
     mine = x264_options(types.SimpleNamespace(ENCODE={'tune': 'film', 'crf': 14}), 18)
     assert mine['tune'] == 'film' and mine['crf'] == '14' and mine['preset'] == X264['preset']
+
+
+def test_lift_raises_darks_and_keeps_ends():
+    from lamplight import lift
+    x = np.array([0.0, 0.02, 0.5, 1.0], np.float32)
+    y = lift(x, 0.2)
+    assert y[0] == 0 and abs(y[-1] - 1) < 1e-6
+    assert y[1] > 5 * x[1]                      # darks come up a lot
+    gain = y[1:] / x[1:]
+    assert np.all(np.diff(gain) < 0)            # the brighter a tone, the less it's lifted
+    assert np.all(np.diff(y) > 0) and y.dtype == np.float32
